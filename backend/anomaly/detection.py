@@ -1,38 +1,57 @@
-#Here we detect anamolies from log data by comparing current errors and normal behavior using stastics 
 # Here we detect anomalies from log data by comparing current errors and normal behavior using statistics
 
 import dask.dataframe as dd
 
 def detect_anomaly(log_df, z_threshold=3):
 
+    # Convert timestamp column to datetime
     log_df["timestamp"] = dd.to_datetime(log_df["timestamp"])
 
-    # filter error logs
+    # Filter only ERROR logs
     error_logs = log_df[log_df["level"] == "ERROR"].copy()
 
-    # count error per minute
+    # Create time window (per minute)
     error_logs["minute"] = error_logs["timestamp"].dt.floor("min")
 
+    # Count errors per minute
     error_counts = (
         error_logs.groupby("minute")
         .size()
         .to_frame("error_count")
     )
 
-    # Normal behavior statistics
+    # Calculate mean and standard deviation
     mean = error_counts["error_count"].mean().compute()
     std = error_counts["error_count"].std().compute()
 
+    # Handle edge case (no variation)
     if std == 0:
-         result = error_counts.compute()
-         result["is_anomaly"] = True   # flag all as anomalies when std is 0
-         result["z_score"] = 0
-         return result
+        result = error_counts.compute()
+        result["is_anomaly"] = True
+        result["z_score"] = 0
 
-    error_counts["anomaly_score"] = (error_counts["error_count"] - mean) / std
-    error_counts["is_anomaly"] = error_counts["anomaly_score"].abs() > z_threshold
+        # Convert index → column
+        result = result.reset_index()
+        result = result.rename(columns={"minute": "timestamp"})
 
-    return error_counts[error_counts["is_anomaly"]].compute()
+        return result
+
+    # Calculate Z-score
+    error_counts["z_score"] = (error_counts["error_count"] - mean) / std
+
+    # Detect anomalies
+    error_counts["is_anomaly"] = error_counts["z_score"].abs() > z_threshold
+
+    # Filter only anomalies
+    result = error_counts[error_counts["is_anomaly"]].compute()
+
+    # Convert index → column (VERY IMPORTANT 🔥)
+    result = result.reset_index()
+
+    # Rename minute to timestamp
+    result = result.rename(columns={"minute": "timestamp"})
+
+    return result
 #threshold value, error count based on minute and time stamp and absolute value
 #in log level we have info,debug,errors and warning from log data in the part of levels
 #level :

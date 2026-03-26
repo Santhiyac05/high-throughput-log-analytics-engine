@@ -17,7 +17,7 @@ def main():
     log_df = process_pipeline(
         r"C:\Users\acer\Downloads\log Analytics Monitoring Engine\high-throughput-log-analytics-engine\backend\sample_data\log_data.log"
     )
-
+    print("Columns in log_df:", log_df.columns)
     total_logs = log_df.count().compute()
     end = time.time()
 
@@ -32,6 +32,7 @@ def main():
         anomalies = anomalies_df.compute()
     except:
         anomalies = anomalies_df
+    print("Anomaly columns:", anomalies.columns)   
 
     # Check anomalies
     if anomalies.empty:
